@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Interactive Decision Tree — Grazing / Hay Recommendations</title>
+<style>
+  :root{--bg:#f7f7f9;--card:#fff;--accent:#2b6cb0;--muted:#6b7280;--red:#c40000;}
+  body{font-family:Inter,system-ui,Segoe UI,Roboto,Arial; background:var(--bg); margin:0;padding:24px;color:#111;}
+  .container{max-width:1100px;margin:0 auto;}
+  header{display:flex;align-items:center;gap:12px;margin-bottom:18px;}
+  h1{font-size:20px;margin:0;}
+  .card{background:var(--card);border-radius:12px;padding:20px;box-shadow:0 6px 18px rgba(15,23,42,0.06);}
+  .question{font-weight:700;font-size:18px;margin-bottom:14px;}
+  .answers{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px;}
+  .btn{background:#fff;border:1px solid #e6e7eb;padding:10px 14px;border-radius:8px;cursor:pointer;font-weight:600;}
+  .btn:hover{transform:translateY(-2px);box-shadow:0 6px 14px rgba(15,23,42,0.06);}
+  .btn:active{transform:translateY(0);}
+  .btn.primary{background:linear-gradient(180deg,#2b6cb0,#235b95);color:#fff;border-color:transparent;}
+  .btn.ghost{background:transparent;border:1px solid #d1d5db;}
+  .controls{display:flex;gap:10px;margin-top:12px;align-items:center;}
+  .breadcrumb{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap;}
+  .crumb{background:#fff;padding:6px 10px;border-radius:999px;border:1px solid #e6e7eb;font-size:13px;color:var(--muted);}
+  .crumb.current{background:#eef2ff;border-color:#c7d2fe;color:#1e3a8a;}
+  .recommend{background:linear-gradient(90deg, rgba(196,0,0,0.12), rgba(196,0,0,0.06)); border-left:6px solid var(--red);padding:14px;border-radius:8px;margin-top:10px;}
+  .recommend h3{margin:0 0 8px 0;color:var(--red);}
+  .recommend ul{margin:0;padding-left:18px;}
+  .meta{font-size:13px;color:var(--muted);margin-top:8px;}
+  .footernote{margin-top:12px;color:var(--muted);font-size:13px;}
+  .small{font-size:13px;color:var(--muted);}
+  .path-bar{display:flex;gap:6px;align-items:center;margin-bottom:10px; overflow-x:auto; padding-bottom:6px;}
+  .path-box{min-width:120px;background:#fff;border:1px solid #e6e7eb;padding:8px;border-radius:8px;font-size:13px;}
+  .nav-row{display:flex;gap:10px;align-items:center;margin-top:8px;}
+  @media (max-width:640px){
+    .answers{flex-direction:column;}
+    .path-box{min-width:unset;}
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <img src="" alt="" style="width:46px;height:46px;border-radius:8px;background:linear-gradient(135deg,#edf2ff,#fff);display:inline-block;">
+      <div>
+        <h1>Grazing / Hay Decision Tree</h1>
+        <div class="small">Click answers (left → right). Back button available after each question. Restart only shown on recommendations.</div>
+      </div>
+    </header>
+
+    <div id="app" class="card" role="application" aria-live="polite">
+      <!-- UI injected here -->
+    </div>
+
+    <div class="footernote">Tip: Save this file locally and open it in any modern browser. If mapping needs tweaks, tell me the exact path and new content and I will update the file.</div>
+  </div>
+
+<script>
+/*
+ Data structure:
+  - nodes: keyed by id
+  - each node:
+      { id, type: 'question'|'recommendation', text, options: [{label, next}] }
+  - breadcrumb & history track answer labels for left→right reading
+*/
+
+const nodes = {
+  // root
+  root: {
+    id: 'root',
+    type: 'question',
+    text: 'Is this for Grazing or Hay?',
+    options: [
+      { label: 'Grazing', next: 'grazing_q1' },
+      { label: 'Hay', next: 'hay_q1' }
+    ]
+  },
+
+  /* === GRAZING BRANCH === */
+  grazing_q1: {
+    id: 'grazing_q1',
+    type: 'question',
+    text: 'Are you willing to set your grass back?',
+    options: [
+      { label: 'Yes', next: 'grazing_yes_thistles' },
+      { label: 'No', next: 'grazing_no_thistles' }
+    ]
+  },
+  grazing_yes_thistles: {
+    id: 'grazing_yes_thistles',
+    type: 'question',
+    text: 'Thistles present?',
+    options: [
+      { label: 'Yes', next: 'g_y_thistles_yes_wg' },
+      { label: 'No', next: 'g_y_thistles_no_wg' }
+    ]
+  },
+  g_y_thistles_yes_wg: {
+    id: 'g_y_thistles_yes_wg',
+    type: 'question',
+    text: 'Do you have wintergrass to kill?',
+    options: [
+      { label: 'Yes', next: 'rec_grazing_y_yes_yes' },
+      { label: 'No', next: 'rec_grazing_y_yes_no' }
+    ]
+  },
+  rec_grazing_y_yes_yes: {
+    id: 'rec_grazing_y_yes_yes',
+    type: 'recommendation',
+    title: 'Recommendation — Grazing (willing, thistles, wintergrass)',
+    content: [
+      'Grazon 1.5 pt',
+      'Rezilon 3 oz — note: don\'t overseed in the winter if you put Rezilon',
+      'No applicator license: Duracor 16 oz; Rezilon 3 oz'
+    ],
+    notes: 'Apply per label. This combination controls thistles and wintergrass but avoid overseeding the same season Rezilon is used.'
+  },
+  rec_grazing_y_yes_no: {
+    id: 'rec_grazing_y_yes_no',
+    type: 'recommendation',
+    title: 'Recommendation — Grazing (willing, thistles, no wintergrass)',
+    content: [
+      'Grazon 1.5 pt',
+      'Panoramic 4 oz',
+      'No applicator license: Duracor 16 oz; Panoramic 4 oz'
+    ],
+    notes: 'Good broadleaf + grassy weed control while maintaining grazing safety per product label.'
+  },
+  g_y_thistles_no_wg: {
+    id: 'g_y_thistles_no_wg',
+    type: 'question',
+    text: 'Do you have wintergrass to kill?',
+    options: [
+      { label: 'Yes', next: 'rec_grazing_y_no_yes' },
+      { label: 'No', next: 'rec_grazing_y_no_no' }
+    ]
+  },
+  rec_grazing_y_no_yes: {
+    id: 'rec_grazing_y_no_yes',
+    type: 'recommendation',
+    title: 'Recommendation — Grazing (willing, no thistles, wintergrass)',
+    content: [
+      'Grazon 1.5 pt',
+      'Consider local wintergrass options; follow grazing intervals on labels'
+    ],
+    notes: 'If only wintergrass is target, treat per label and consider seeding timing after application.'
+  },
+  rec_grazing_y_no_no: {
+    id: 'rec_grazing_y_no_no',
+    type: 'recommendation',
+    title: 'Recommendation — Grazing (willing, no thistles, no wintergrass)',
+    content: [
+      'Grazon 1.5 pt (general broadleaf control)',
+      'No applicator license: Duracor 16 oz (tank-mix only if label allows)'
+    ],
+    notes: 'Minimal aggressive control needed — use minimal rates to protect forage.'
+  },
+
+  /* Grazing -> Not willing to set grass back */
+  grazing_no_thistles: {
+    id: 'grazing_no_thistles',
+    type: 'question',
+    text: 'Thistles present?',
+    options: [
+      { label: 'Yes', next: 'g_n_thistles_yes_wg' },
+      { label: 'No', next: 'g_n_thistles_no_wg' }
+    ]
+  },
+  g_n_thistles_yes_wg: {
+    id: 'g_n_thistles_yes_wg',
+    type: 'question',
+    text: 'Do you have wintergrass to kill?',
+    options: [
+      { label: 'Yes', next: 'rec_grazing_n_yes_yes' },
+      { label: 'No', next: 'rec_grazing_n_yes_no' }
+    ]
+  },
+  rec_grazing_n_yes_yes: {
+    id: 'rec_grazing_n_yes_yes',
+    type: 'recommendation',
+    title: 'Recommendation — Grazing (NOT willing, thistles, wintergrass)',
+    content: [
+      'Rangestar 1.6 pt',
+      'Rezilon 3 oz — note: do not overseed if Rezilon is used',
+      'No applicator license: Sharpen 1 oz; MSM 0.5 oz; Rezilon 3 oz'
+    ],
+    notes: 'More aggressive rates because grass cannot be set back; follow hay/grazing intervals carefully.'
+  },
+  rec_grazing_n_yes_no: {
+    id: 'rec_grazing_n_yes_no',
+    type: 'recommendation',
+    title: 'Recommendation — Grazing (NOT willing, thistles, no wintergrass)',
+    content: [
+      'Rangestar 1 pt',
+      'Panoramic 4 oz',
+      'No applicator license: MSM 1 oz; Panoramic 4 oz'
+    ],
+    notes: 'Targets thistles while maintaining grazing safety; consider spot-treating.'
+  },
+  g_n_thistles_no_wg: {
+    id: 'g_n_thistles_no_wg',
+    type: 'question',
+    text: 'Do you have wintergrass to kill?',
+    options: [
+      { label: 'Yes', next: 'rec_grazing_n_no_yes' },
+      { label: 'No', next: 'rec_grazing_n_no_no' }
+    ]
+  },
+  rec_grazing_n_no_yes: {
+    id: 'rec_grazing_n_no_yes',
+    type: 'recommendation',
+    title: 'Recommendation — Grazing (NOT willing, no thistles, wintergrass)',
+    content: [
+      'Rangestar 1.6 pt',
+      'MSM 0.5 oz',
+      'No applicator license: 1 oz Sharpen; 0.5 oz MSM'
+    ],
+    notes: 'Wintergrass-focused approach; minimize desired pasture impact.'
+  },
+  rec_grazing_n_no_no: {
+    id: 'rec_grazing_n_no_no',
+    type: 'recommendation',
+    title: 'Recommendation — Grazing (NOT willing, no thistles, no wintergrass)',
+    content: [
+      'Rangestar 1 pt',
+      'MSM 0.5 oz',
+      'No applicator license: Cimarron Plus 1 oz'
+    ],
+    notes: 'Low-impact treatment for persistent broadleaf weeds.'
+  },
+
+  /* === HAY BRANCH === */
+  hay_q1: {
+    id: 'hay_q1',
+    type: 'question',
+    text: 'Are you willing to set your grass back?',
+    options: [
+      { label: 'Yes', next: 'hay_yes_thistles' },
+      { label: 'No', next: 'hay_no_thistles' }
+    ]
+  },
+
+  hay_yes_thistles: {
+    id: 'hay_yes_thistles',
+    type: 'question',
+    text: 'Thistles present?',
+    options: [
+      { label: 'Yes', next: 'h_y_thistles_yes_wg' },
+      { label: 'No', next: 'h_y_thistles_no_wg' }
+    ]
+  },
+
+  h_y_thistles_yes_wg: {
+    id: 'h_y_thistles_yes_wg',
+    type: 'question',
+    text: 'Do you have wintergrass to kill?',
+    options: [
+      { label: 'Yes', next: 'rec_hay_y_yes_yes' },
+      { label: 'No', next: 'rec_hay_y_yes_no' }
+    ]
+  },
+  rec_hay_y_yes_yes: {
+    id: 'rec_hay_y_yes_yes',
+    type: 'recommendation',
+    title: 'Recommendation — Hay (willing, thistles, wintergrass)',
+    content: [
+      'Rezilon 3 oz',
+      'Rangestar 1.5 pt',
+      'MSM 0.4 oz',
+      'No applicator license: Rezilon 3 oz; Sharpen 1 oz; MSM 0.5 oz'
+    ],
+    notes: 'Strong wintergrass + thistle approach for hay fields. Observe pre-harvest intervals.'
+  },
+  rec_hay_y_yes_no: {
+    id: 'rec_hay_y_yes_no',
+    type: 'recommendation',
+    title: 'Recommendation — Hay (willing, thistles, no wintergrass)',
+    content: [
+      'Panoramic 4 oz',
+      'Roundup 1 pt',
+      'MSM 0.3 oz'
+    ],
+    notes: 'Good broad-spectrum control; follow hay cutting interval on labels.'
+  },
+
+  h_y_thistles_no_wg: {
+    id: 'h_y_thistles_no_wg',
+    type: 'question',
+    text: 'Do you have wintergrass to kill?',
+    options: [
+      { label: 'Yes', next: 'rec_hay_y_no_yes' },
+      { label: 'No', next: 'rec_hay_y_no_no' }
+    ]
+  },
+  rec_hay_y_no_yes: {
+    id: 'rec_hay_y_no_yes',
+    type: 'recommendation',
+    title: 'Recommendation — Hay (willing, no thistles, wintergrass)',
+    content: [
+      'Rangestar 1.6 pt',
+      'MSM 0.5 oz',
+      'No applicator license: 1 oz Sharpen; 0.5 oz MSM'
+    ],
+    notes: 'Target wintergrass in hay, maintain harvest intervals.'
+  },
+  rec_hay_y_no_no: {
+    id: 'rec_hay_y_no_no',
+    type: 'recommendation',
+    title: 'Recommendation — Hay (willing, no thistles, no wintergrass)',
+    content: [
+      'Roundup 1 Qt',
+      'MSM 0.5 oz'
+    ],
+    notes: 'Simple broad-spectrum defoliation for hay harvests.'
+  },
+
+  /* Hay not willing branch */
+  hay_no_thistles: {
+    id: 'hay_no_thistles',
+    type: 'question',
+    text: 'Thistles present?',
+    options: [
+      { label: 'Yes', next: 'h_n_thistles_yes_wg' },
+      { label: 'No', next: 'h_n_thistles_no_wg' }
+    ]
+  },
+
+  h_n_thistles_yes_wg: {
+    id: 'h_n_thistles_yes_wg',
+    type: 'question',
+    text: 'Do you have wintergrass to kill?',
+    options: [
+      { label: 'Yes', next: 'rec_hay_n_yes_yes' },
+      { label: 'No', next: 'rec_hay_n_yes_no' }
+    ]
+  },
+  rec_hay_n_yes_yes: {
+    id: 'rec_hay_n_yes_yes',
+    type: 'recommendation',
+    title: 'Recommendation — Hay (NOT willing, thistles, wintergrass)',
+    content: [
+      'Rezilon 3 oz',
+      'Rangestar 1 pt — note: avoid overseeding after Rezilon',
+      'No applicator license: Rezilon 3 oz; Sharpen 1 oz; MSM 0.3 oz'
+    ],
+    notes: 'When you cannot set the field back, select options that minimize harm to productive forage.'
+  },
+  rec_hay_n_yes_no: {
+    id: 'rec_hay_n_yes_no',
+    type: 'recommendation',
+    title: 'Recommendation — Hay (NOT willing, thistles, no wintergrass)',
+    content: [
+      'Roundup 1 Qt',
+      'Rangestar 1 pt',
+      'MSM 0.5 oz',
+      'No applicator license: Roundup 1 Qt; Sharpen 1 oz; MSM 0.5 oz'
+    ],
+    notes: 'Aggressive thistle control in hay without setting grass back.'
+  },
+
+  h_n_thistles_no_wg: {
+    id: 'h_n_thistles_no_wg',
+    type: 'question',
+    text: 'Do you have wintergrass to kill?',
+    options: [
+      { label: 'Yes', next: 'rec_hay_n_no_yes' },
+      { label: 'No', next: 'rec_hay_n_no_no' }
+    ]
+  },
+  rec_hay_n_no_yes: {
+    id: 'rec_hay_n_no_yes',
+    type: 'recommendation',
+    title: 'Recommendation — Hay (NOT willing, no thistles, wintergrass)',
+    content: [
+      'Rangestar 1.6 pt',
+      'MSM 0.5 oz',
+      'No applicator license: Sharpen 1 oz; MSM 0.5 oz'
+    ],
+    notes: 'Conservative approach for wintergrass while keeping hay production.'
+  },
+  rec_hay_n_no_no: {
+    id: 'rec_hay_n_no_no',
+    type: 'recommendation',
+    title: 'Recommendation — Hay (NOT willing, no thistles, no wintergrass)',
+    content: [
+      'Roundup 1 Qt (if desiccation is intended)',
+      'Spot treat only if needed'
+    ],
+    notes: 'Minimal treatment recommended when no major weed issues exist.'
+  }
+};
+
+// state
+let history = []; // array of { nodeId, answerLabel }
+let current = 'root';
+
+// helper to render UI
+const app = document.getElementById('app');
+
+function buildBreadcrumb() {
+  if (history.length === 0) return '';
+  const div = document.createElement('div');
+  div.className = 'path-bar';
+  history.forEach((h, idx) => {
+    const b = document.createElement('div');
+    b.className = 'path-box';
+    b.textContent = (idx+1) + '. ' + h.answer;
+    div.appendChild(b);
+  });
+  return div;
+}
+
+function render() {
+  const node = nodes[current];
+  app.innerHTML = '';
+
+  // breadcrumb (left→right)
+  const bc = buildBreadcrumb();
+  if (bc) app.appendChild(bc);
+
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.style.background = 'transparent';
+  card.style.boxShadow = 'none';
+  app.appendChild(card);
+
+  // Node content
+  if (node.type === 'question') {
+    const q = document.createElement('div');
+    q.className = 'question';
+    q.textContent = node.text;
+    card.appendChild(q);
+
+    const answers = document.createElement('div');
+    answers.className = 'answers';
+    card.appendChild(answers);
+
+    node.options.forEach(opt => {
+      const btn = document.createElement('button');
+      btn.className = 'btn primary';
+      btn.textContent = opt.label;
+      btn.onclick = () => {
+        history.push({ nodeId: current, answer: opt.label });
+        current = opt.next;
+        render();
+      };
+      answers.appendChild(btn);
+    });
+
+    // controls row: back (enabled if history present)
+    const controls = document.createElement('div');
+    controls.className = 'controls';
+    const back = document.createElement('button');
+    back.className = 'btn ghost';
+    back.textContent = '⟵ Back';
+    back.disabled = history.length === 0;
+    back.onclick = () => {
+      if (history.length === 0) return;
+      // pop last answer and go to its node
+      const last = history.pop();
+      current = last.nodeId;
+      render();
+    };
+    controls.appendChild(back);
+
+    const hint = document.createElement('div');
+    hint.className = 'small';
+    hint.style.marginLeft = '6px';
+    hint.textContent = 'Answer the question to move left → right.';
+    controls.appendChild(hint);
+    card.appendChild(controls);
+
+  } else if (node.type === 'recommendation') {
+    const title = document.createElement('h3');
+    title.textContent = node.title || 'Recommendation';
+    title.style.marginTop = '0';
+    card.appendChild(title);
+
+    const rec = document.createElement('div');
+    rec.className = 'recommend';
+    const ul = document.createElement('ul');
+    node.content.forEach(item => {
+      const li = document.createElement('li');
+      li.textContent = item;
+      ul.appendChild(li);
+    });
+    rec.appendChild(ul);
+
+    const notes = document.createElement('div');
+    notes.className = 'meta';
+    notes.textContent = node.notes || '';
+    rec.appendChild(notes);
+
+    card.appendChild(rec);
+
+    // back + restart buttons
+    const controls = document.createElement('div');
+    controls.className = 'controls';
+
+    const back = document.createElement('button');
+    back.className = 'btn ghost';
+    back.textContent = '⟵ Back';
+    back.onclick = () => {
+      if (history.length === 0) {
+        // go to root
+        current = 'root';
+      } else {
+        const last = history.pop();
+        current = last.nodeId;
+      }
+      render();
+    };
+    controls.appendChild(back);
+
+    // Restart only on recommendation pages
+    const restart = document.createElement('button');
+    restart.className = 'btn';
+    restart.textContent = 'Restart';
+    restart.style.marginLeft = '8px';
+    restart.onclick = () => {
+      history = [];
+      current = 'root';
+      render();
+    };
+    controls.appendChild(restart);
+
+    card.appendChild(controls);
+
+    // Also show the path, left→right, as a readable sentence
+    if (history.length > 0) {
+      const pathText = document.createElement('div');
+      pathText.className = 'small';
+      pathText.style.marginTop = '10px';
+      pathText.innerHTML = '<strong>Path:</strong> ' + history.map(h => h.answer).join(' → ');
+      card.appendChild(pathText);
+    }
+  }
+}
+
+// initial render
+render();
+
+// keyboard accessibility: enter triggers first button in answers
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const firstBtn = document.querySelector('#app .answers .btn');
+    if (firstBtn) firstBtn.click();
+  }
+});
+</script>
+</body>
+</html>
